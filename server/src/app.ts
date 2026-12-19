@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
+import { connectDB } from './config/db.js';
 import { env } from './config/env.js';
 import { requireAuth } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
@@ -33,6 +34,18 @@ export function createApp(options?: AppOptions): Express {
   );
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+
+  // Ensure MongoDB is connected in serverless environments (e.g., Vercel)
+  app.use(async (_req, _res, next) => {
+    try {
+      if (mongoose.connection.readyState === 0 && env.NODE_ENV !== 'test') {
+        await connectDB();
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  });
 
   if (!options?.disableRateLimit && env.NODE_ENV !== 'test') {
     app.use(

@@ -1,0 +1,3 @@
+Invoice number,Invoice date,Supplier,Customer,Currency,Subtotal,Tax,Total
+INV-1003,2026-12-16,Harbor Supplies,Delta Retail Ltd,USD,200,20,220
+INV-1004,2026-12-17,Harbor Supplies,,USD,300,30,350

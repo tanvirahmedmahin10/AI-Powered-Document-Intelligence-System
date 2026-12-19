@@ -13,7 +13,7 @@ const rawEnvSchema = z.object({
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().default('gemma-4-26b-a4b-it'),
   GEMINI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
-  UPLOAD_DIR: z.string().default('./uploads'),
+  UPLOAD_DIR: z.string().default(process.env.VERCEL ? '/tmp/uploads' : './uploads'),
   MAX_FILE_SIZE_MB: z.coerce.number().positive().max(200).default(50),
   MAX_FILES_PER_BATCH: z.coerce.number().int().positive().max(100).default(20),
 });

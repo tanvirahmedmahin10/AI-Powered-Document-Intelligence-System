@@ -288,9 +288,15 @@ export async function enqueueDocumentJob(documentId: string): Promise<string> {
 
   const jobId = `local-${Date.now()}-${documentId.slice(-6)}`;
   await DocumentModel.findByIdAndUpdate(documentId, { jobId });
-  setImmediate(() => {
-    void processDocumentById(documentId);
-  });
+
+  // On Vercel serverless without Redis, await inline so the function isn't frozen mid-processing
+  if (process.env.VERCEL) {
+    await processDocumentById(documentId);
+  } else {
+    setImmediate(() => {
+      void processDocumentById(documentId);
+    });
+  }
   return jobId;
 }
 
