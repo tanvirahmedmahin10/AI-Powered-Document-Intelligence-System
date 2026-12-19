@@ -26,9 +26,15 @@ export function createApp(options?: AppOptions): Express {
   const app = express();
 
   app.use(helmet());
+  const allowedOrigins = env.CORS_ORIGIN.split(',').map((o) => o.trim());
   app.use(
     cors({
-      origin: env.CORS_ORIGIN.split(',').map((o) => o.trim()),
+      origin: (origin, cb) => {
+        if (!origin) return cb(null, true);
+        if (allowedOrigins.includes(origin)) return cb(null, true);
+        if (process.env.VERCEL && origin.endsWith('.vercel.app')) return cb(null, true);
+        return cb(new Error('Not allowed by CORS'));
+      },
       credentials: true,
     })
   );
