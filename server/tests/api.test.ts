@@ -176,4 +176,93 @@ describe('End-to-End Backend API', () => {
       .set('Cookie', AUTH_COOKIE);
     expect(reprocess.status).toBe(202);
   });
+
+  it('enforces supplier-scoped duplicate detection and clears resolved issues on re-validation', async () => {
+    const doc = await DocumentModel.create({
+      originalName: 'test.pdf',
+      storedFilename: 'test-dup.pdf',
+      storagePath: path.join(uploadDir, 'test-dup.pdf'),
+      mimeType: 'application/pdf',
+      fileType: 'pdf',
+      sizeBytes: 100,
+      sha256: 'd'.repeat(64),
+      status: 'completed',
+    });
+
+    const recA = await ExtractedRecordModel.create({
+      documentId: doc._id,
+      invoiceNumber: 'INV-DUP-1',
+      invoiceDate: '2026-01-10',
+      supplierName: 'Alpha Supply',
+      customerName: 'Beta LLC',
+      subtotal: 100,
+      tax: 10,
+      total: 110,
+      currency: 'USD',
+    });
+
+    // Different supplier sharing same invoiceNumber must NOT be flagged as duplicate
+    const recDifferentSupplier = await ExtractedRecordModel.create({
+      documentId: doc._id,
+      invoiceNumber: 'INV-DUP-1',
+      invoiceDate: '2026-01-10',
+      supplierName: 'Gamma Logistics',
+      customerName: 'Beta LLC',
+      subtotal: 100,
+      tax: 10,
+      total: 110,
+      currency: 'USD',
+    });
+
+    const diffRes = await request(app)
+      .patch(`/api/records/${recDifferentSupplier._id}`)
+      .set('Cookie', AUTH_COOKIE)
+      .send({});
+    expect(diffRes.status).toBe(200);
+    expect(diffRes.body.record.isDuplicate).toBe(false);
+    expect(diffRes.body.record.needsReview).toBe(false);
+
+    // Same supplier (different casing/spaces) + same invoiceNumber MUST be flagged as duplicate
+    const recSameSupplier = await ExtractedRecordModel.create({
+      documentId: doc._id,
+      invoiceNumber: 'inv-dup-1',
+      invoiceDate: '2026-01-10',
+      supplierName: '  alpha   supply ',
+      customerName: 'Beta LLC',
+      subtotal: 100,
+      tax: 10,
+      total: 110,
+      currency: 'USD',
+    });
+
+    const dupRes = await request(app)
+      .patch(`/api/records/${recSameSupplier._id}`)
+      .set('Cookie', AUTH_COOKIE)
+      .send({});
+    expect(dupRes.status).toBe(200);
+    expect(dupRes.body.record.isDuplicate).toBe(true);
+    expect(dupRes.body.record.needsReview).toBe(true);
+    expect(dupRes.body.record.validationIssues.map((i: { code: string }) => i.code)).toContain(
+      'DUPLICATE_INVOICE'
+    );
+
+    // Changing invoiceNumber resolves the duplicate warning and transitions to Validated
+    const fixedRes = await request(app)
+      .patch(`/api/records/${recSameSupplier._id}`)
+      .set('Cookie', AUTH_COOKIE)
+      .send({ invoiceNumber: 'INV-DUP-2' });
+    expect(fixedRes.status).toBe(200);
+    expect(fixedRes.body.record.isDuplicate).toBe(false);
+    expect(fixedRes.body.record.needsReview).toBe(false);
+    expect(fixedRes.body.record.validationIssues).toHaveLength(0);
+
+    // Re-validating recA must NOT flag itself as a duplicate
+    const selfRes = await request(app)
+      .patch(`/api/records/${recA._id}`)
+      .set('Cookie', AUTH_COOKIE)
+      .send({});
+    expect(selfRes.status).toBe(200);
+    expect(selfRes.body.record.isDuplicate).toBe(false);
+    expect(selfRes.body.record.needsReview).toBe(false);
+  });
 });

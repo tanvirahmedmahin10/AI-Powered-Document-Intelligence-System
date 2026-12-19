@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ArrowLeft, CheckCircle2, Save } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Save, XCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,7 +23,7 @@ function RecordEditor({
   onSaved,
 }: {
   record: ExtractedRecord;
-  onSaved: () => void;
+  onSaved: () => Promise<void> | void;
 }) {
   const [form, setForm] = useState({
     invoiceNumber: record.invoiceNumber ?? '',
@@ -36,33 +36,125 @@ function RecordEditor({
     currency: record.currency ?? '',
   });
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
 
-  const parseNum = (v: string) => {
-    if (!v.trim()) return null;
-    const n = Number(v);
-    return Number.isFinite(n) ? n : null;
+  useEffect(() => {
+    setForm({
+      invoiceNumber: record.invoiceNumber ?? '',
+      invoiceDate: record.invoiceDate ?? '',
+      supplierName: record.supplierName ?? '',
+      customerName: record.customerName ?? '',
+      subtotal: record.subtotal?.toString() ?? '',
+      tax: record.tax?.toString() ?? '',
+      total: record.total?.toString() ?? '',
+      currency: record.currency ?? '',
+    });
+  }, [
+    record._id,
+    record.invoiceNumber,
+    record.invoiceDate,
+    record.supplierName,
+    record.customerName,
+    record.subtotal,
+    record.tax,
+    record.total,
+    record.currency,
+  ]);
+
+  const errors = record.validationIssues.filter((i) => i.severity === 'error');
+  const warnings = record.validationIssues.filter((i) => i.severity === 'warning');
+
+  const getFieldIssues = (field: string) =>
+    record.validationIssues.filter((i) => i.field === field);
+
+  const getFieldBorderClass = (field: string) => {
+    const fieldIssues = getFieldIssues(field);
+    if (fieldIssues.some((i) => i.severity === 'error')) {
+      return 'border-red-500 bg-red-50/40 focus:ring-red-500/20';
+    }
+    if (fieldIssues.some((i) => i.severity === 'warning')) {
+      return 'border-amber-500 bg-amber-50/40 focus:ring-amber-500/20';
+    }
+    return '';
+  };
+
+  const renderFieldHint = (field: string) => {
+    const fieldIssues = getFieldIssues(field);
+    if (fieldIssues.length === 0) return null;
+    const top = fieldIssues.find((i) => i.severity === 'error') ?? fieldIssues[0];
+    return (
+      <p
+        className={`mt-1 text-[11px] ${
+          top.severity === 'error' ? 'text-red-600' : 'text-amber-700'
+        }`}
+      >
+        {top.message}
+      </p>
+    );
+  };
+
+  const parseMonetaryInput = (label: string, raw: string): { value: number | null; error?: string } => {
+    const trimmed = raw.trim();
+    if (!trimmed) return { value: null };
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) {
+      return { value: null, error: `${label} must be a valid number.` };
+    }
+    return { value: n };
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFeedback(null);
+
+    const parsedSubtotal = parseMonetaryInput('Subtotal', form.subtotal);
+    const parsedTax = parseMonetaryInput('Tax', form.tax);
+    const parsedTotal = parseMonetaryInput('Total', form.total);
+
+    const numericInputError = parsedSubtotal.error || parsedTax.error || parsedTotal.error;
+    if (numericInputError) {
+      setFeedback({ type: 'error', text: numericInputError });
+      return;
+    }
+
     setSaving(true);
-    setMsg(null);
     try {
-      await updateRecord(record._id, {
-        invoiceNumber: form.invoiceNumber || null,
-        invoiceDate: form.invoiceDate || null,
-        supplierName: form.supplierName || null,
-        customerName: form.customerName || null,
-        subtotal: parseNum(form.subtotal),
-        tax: parseNum(form.tax),
-        total: parseNum(form.total),
-        currency: form.currency || null,
+      const res = await updateRecord(record._id, {
+        invoiceNumber: form.invoiceNumber.trim() || null,
+        invoiceDate: form.invoiceDate.trim() || null,
+        supplierName: form.supplierName.trim() || null,
+        customerName: form.customerName.trim() || null,
+        subtotal: parsedSubtotal.value,
+        tax: parsedTax.value,
+        total: parsedTotal.value,
+        currency: form.currency.trim() ? form.currency.trim().toUpperCase() : null,
       });
-      setMsg('Saved and re-validated!');
-      onSaved();
+
+      await onSaved();
+
+      const updated = res.record;
+      const errCount = updated.validationIssues.filter((i) => i.severity === 'error').length;
+      const warnCount = updated.validationIssues.filter((i) => i.severity === 'warning').length;
+
+      if (!updated.needsReview && errCount === 0 && warnCount === 0) {
+        setFeedback({
+          type: 'success',
+          text: 'Saved and re-validated! All validation checks passed — status is now Validated.',
+        });
+      } else {
+        setFeedback({
+          type: errCount > 0 ? 'error' : 'warning',
+          text: `Saved and re-validated — ${errCount} error(s) and ${warnCount} warning(s) remaining.`,
+        });
+      }
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'Save failed');
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Save failed',
+      });
     } finally {
       setSaving(false);
     }
@@ -72,25 +164,56 @@ function RecordEditor({
     <Card>
       <CardHeader className="flex-row items-center justify-between">
         <CardTitle>Invoice Record {record.invoiceNumber || '(Unnumbered)'}</CardTitle>
-        {record.needsReview ? (
-          <Badge variant="warning">
-            <AlertTriangle className="mr-1 h-3 w-3" />
-            Needs Review
-          </Badge>
-        ) : (
-          <Badge variant="success">
-            <CheckCircle2 className="mr-1 h-3 w-3" />
-            Validated
-          </Badge>
-        )}
+        <div className="flex items-center gap-2">
+          {errors.length > 0 && (
+            <Badge variant="destructive">
+              <XCircle className="mr-1 h-3 w-3" />
+              {errors.length} Error{errors.length > 1 ? 's' : ''}
+            </Badge>
+          )}
+          {warnings.length > 0 && (
+            <Badge variant="warning">
+              <AlertTriangle className="mr-1 h-3 w-3" />
+              {warnings.length} Warning{warnings.length > 1 ? 's' : ''}
+            </Badge>
+          )}
+          {record.needsReview ? (
+            <Badge variant="warning">
+              <AlertTriangle className="mr-1 h-3 w-3" />
+              Needs Review
+            </Badge>
+          ) : (
+            <Badge variant="success">
+              <CheckCircle2 className="mr-1 h-3 w-3" />
+              Validated
+            </Badge>
+          )}
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        {record.validationIssues.length > 0 && (
+        {errors.length > 0 && (
+          <div className="space-y-1 rounded-md border border-red-200 bg-red-50 p-3">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-red-900">
+              <XCircle className="h-3.5 w-3.5 text-red-600" />
+              Validation Errors ({errors.length})
+            </p>
+            {errors.map((issue, idx) => (
+              <p key={`${issue.code}-${issue.field}-${idx}`} className="text-xs text-red-800">
+                • <strong>[ERROR]</strong> {issue.message}
+              </p>
+            ))}
+          </div>
+        )}
+
+        {warnings.length > 0 && (
           <div className="space-y-1 rounded-md border border-amber-200 bg-amber-50 p-3">
-            <p className="text-xs font-semibold text-amber-900">Validation Issues:</p>
-            {record.validationIssues.map((issue, idx) => (
-              <p key={idx} className="text-xs text-amber-800">
-                • <strong>[{issue.severity.toUpperCase()}]</strong> {issue.message}
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+              Validation Warnings ({warnings.length})
+            </p>
+            {warnings.map((issue, idx) => (
+              <p key={`${issue.code}-${issue.field}-${idx}`} className="text-xs text-amber-800">
+                • <strong>[WARNING]</strong> {issue.message}
               </p>
             ))}
           </div>
@@ -98,74 +221,108 @@ function RecordEditor({
 
         <form onSubmit={handleSave} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="text-xs font-medium text-slate-600">Invoice Number</label>
+            <label className="text-xs font-medium text-slate-600">Invoice Number *</label>
             <Input
+              className={getFieldBorderClass('invoiceNumber')}
               value={form.invoiceNumber}
               onChange={(e) => setForm({ ...form, invoiceNumber: e.target.value })}
             />
+            {renderFieldHint('invoiceNumber')}
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-600">Invoice Date</label>
+            <label className="text-xs font-medium text-slate-600">Invoice Date * (YYYY-MM-DD)</label>
             <Input
+              className={getFieldBorderClass('invoiceDate')}
+              placeholder="2026-04-10"
               value={form.invoiceDate}
               onChange={(e) => setForm({ ...form, invoiceDate: e.target.value })}
             />
+            {renderFieldHint('invoiceDate')}
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-600">Supplier Name</label>
+            <label className="text-xs font-medium text-slate-600">Supplier Name *</label>
             <Input
+              className={getFieldBorderClass('supplierName')}
               value={form.supplierName}
               onChange={(e) => setForm({ ...form, supplierName: e.target.value })}
             />
+            {renderFieldHint('supplierName')}
           </div>
           <div>
             <label className="text-xs font-medium text-slate-600">Customer Name</label>
             <Input
+              className={getFieldBorderClass('customerName')}
               value={form.customerName}
               onChange={(e) => setForm({ ...form, customerName: e.target.value })}
             />
+            {renderFieldHint('customerName')}
           </div>
           <div>
             <label className="text-xs font-medium text-slate-600">Subtotal</label>
             <Input
               type="number"
               step="0.01"
+              className={getFieldBorderClass('subtotal')}
               value={form.subtotal}
               onChange={(e) => setForm({ ...form, subtotal: e.target.value })}
             />
+            {renderFieldHint('subtotal')}
           </div>
           <div>
             <label className="text-xs font-medium text-slate-600">Tax</label>
             <Input
               type="number"
               step="0.01"
+              className={getFieldBorderClass('tax')}
               value={form.tax}
               onChange={(e) => setForm({ ...form, tax: e.target.value })}
             />
+            {renderFieldHint('tax')}
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-600">Total</label>
+            <label className="text-xs font-medium text-slate-600">Total *</label>
             <Input
               type="number"
               step="0.01"
+              className={getFieldBorderClass('total')}
               value={form.total}
               onChange={(e) => setForm({ ...form, total: e.target.value })}
             />
+            {renderFieldHint('total')}
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-600">Currency</label>
+            <label className="text-xs font-medium text-slate-600">Currency * (ISO 3-letter)</label>
             <Input
+              className={getFieldBorderClass('currency')}
+              placeholder="USD"
               value={form.currency}
               onChange={(e) => setForm({ ...form, currency: e.target.value })}
             />
+            {renderFieldHint('currency')}
           </div>
 
-          <div className="flex items-center gap-3 sm:col-span-2">
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
             <Button type="submit" disabled={saving}>
-              <Save className="h-3.5 w-3.5" />
-              {saving ? 'Saving...' : 'Save Corrections & Re-validate'}
+              {saving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              {saving ? 'Saving & Re-validating...' : 'Save Corrections & Re-validate'}
             </Button>
-            {msg && <span className="text-xs text-emerald-700">{msg}</span>}
+            {feedback && (
+              <span
+                className={`text-xs font-medium ${
+                  feedback.type === 'success'
+                    ? 'text-emerald-700'
+                    : feedback.type === 'warning'
+                      ? 'text-amber-700'
+                      : 'text-red-600'
+                }`}
+              >
+                {feedback.text}
+              </span>
+            )}
           </div>
         </form>
 

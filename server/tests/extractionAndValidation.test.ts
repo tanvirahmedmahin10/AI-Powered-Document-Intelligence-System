@@ -42,47 +42,115 @@ describe('AI Extraction parsing & fallback', () => {
 });
 
 describe('Data validation & cross-verification rules', () => {
-  it('passes a mathematically consistent invoice with no issues', () => {
-    const result = validateInvoiceFields({
-      invoiceNumber: 'INV-100',
-      invoiceDate: '2026-01-10',
-      supplierName: 'Acme Corp',
-      customerName: 'Beta LLC',
-      subtotal: 200,
-      tax: 20,
-      total: 220,
-      currency: 'USD',
-      lineItems: [{ description: 'Service', quantity: 2, unitPrice: 100, amount: 200 }],
-    });
-    expect(result.needsReview).toBe(false);
-    expect(result.validationIssues).toHaveLength(0);
-  });
-
-  it('flags missing fields, math mismatches, duplicates, and uncertain fields', () => {
+  it('passes a mathematically consistent invoice including floating-point decimals and zero tax', () => {
     const result = validateInvoiceFields(
       {
-        invoiceNumber: null,
-        invoiceDate: null,
-        supplierName: 'Acme',
-        customerName: null,
-        subtotal: 100,
-        tax: 10,
-        total: 150, // mismatch!
+        invoiceNumber: 'INV-100',
+        invoiceDate: '2026-01-10',
+        supplierName: 'Acme Corp',
+        customerName: 'Beta LLC',
+        subtotal: 0.2,
+        tax: 0.1,
+        total: 0.3, // classic IEEE-754 0.2 + 0.1 = 0.30000000000000004
         currency: 'USD',
-        lineItems: [{ description: 'Widget', quantity: 2, unitPrice: 40, amount: 90 }], // mismatch!
-        uncertainFields: ['tax'],
+        lineItems: [{ description: 'Item', quantity: 1, unitPrice: 0.2, amount: 0.2 }],
       },
-      { isDuplicate: true }
+      { now: new Date('2026-06-01T00:00:00Z') }
+    );
+    expect(result.needsReview).toBe(false);
+    expect(result.validationIssues).toHaveLength(0);
+
+    // Zero tax is valid and must NOT trigger MISSING_TAX or UNVERIFIABLE_TOTAL
+    const zeroTax = validateInvoiceFields(
+      {
+        invoiceNumber: 'INV-101',
+        invoiceDate: '2026-01-10',
+        supplierName: 'Acme Corp',
+        customerName: 'Beta LLC',
+        subtotal: 100,
+        tax: 0,
+        total: 100,
+        currency: 'USD',
+        lineItems: [],
+      },
+      { now: new Date('2026-06-01T00:00:00Z') }
+    );
+    expect(zeroTax.needsReview).toBe(false);
+    expect(zeroTax.validationIssues).toHaveLength(0);
+  });
+
+  it('flags required field errors, invalid date/currency, negative amounts, and math mismatches', () => {
+    const result = validateInvoiceFields({
+      invoiceNumber: null,
+      invoiceDate: '2026-02-31', // invalid calendar date
+      supplierName: '',
+      customerName: 'Beta LLC',
+      subtotal: -50,
+      tax: 10,
+      total: 150,
+      currency: 'ZZZ', // invalid ISO currency
+      lineItems: [{ description: 'Widget', quantity: 2, unitPrice: 40, amount: 90 }],
+    });
+
+    const errorCodes = result.validationIssues
+      .filter((i) => i.severity === 'error')
+      .map((i) => i.code);
+
+    expect(result.needsReview).toBe(true);
+    expect(errorCodes).toContain('MISSING_INVOICE_NUMBER');
+    expect(errorCodes).toContain('INVALID_INVOICE_DATE');
+    expect(errorCodes).toContain('MISSING_SUPPLIER_NAME');
+    expect(errorCodes).toContain('INVALID_CURRENCY');
+    expect(errorCodes).toContain('NEGATIVE_AMOUNT');
+    expect(errorCodes).toContain('LINE_ITEM_MATH_MISMATCH');
+  });
+
+  it('flags warnings for missing customer/subtotal/tax, future date, zero total, tax > subtotal, and unverifiable total', () => {
+    const missingParts = validateInvoiceFields(
+      {
+        invoiceNumber: 'INV-200',
+        invoiceDate: '2027-05-01',
+        supplierName: 'Acme Corp',
+        customerName: null,
+        subtotal: null,
+        tax: null,
+        total: 0,
+        currency: 'USD',
+        lineItems: [],
+      },
+      { isDuplicate: true, now: new Date('2026-06-01T00:00:00Z') }
     );
 
-    const codes = result.validationIssues.map((i) => i.code);
-    expect(result.needsReview).toBe(true);
-    expect(codes).toContain('MISSING_INVOICE_NUMBER');
-    expect(codes).toContain('LINE_ITEM_MATH_MISMATCH');
-    expect(codes).toContain('SUBTOTAL_MISMATCH');
-    expect(codes).toContain('TOTAL_MISMATCH');
-    expect(codes).toContain('DUPLICATE_INVOICE');
-    expect(codes).toContain('UNCERTAIN_EXTRACTION');
+    const warnCodes = missingParts.validationIssues
+      .filter((i) => i.severity === 'warning')
+      .map((i) => i.code);
+
+    expect(missingParts.needsReview).toBe(true);
+    expect(warnCodes).toContain('MISSING_CUSTOMER_NAME');
+    expect(warnCodes).toContain('MISSING_SUBTOTAL');
+    expect(warnCodes).toContain('MISSING_TAX');
+    expect(warnCodes).toContain('UNVERIFIABLE_TOTAL');
+    expect(warnCodes).toContain('FUTURE_INVOICE_DATE');
+    expect(warnCodes).toContain('ZERO_TOTAL');
+    expect(warnCodes).toContain('DUPLICATE_INVOICE');
+    // Missing subtotal/tax must NOT be assumed as zero for TOTAL_MISMATCH
+    expect(missingParts.validationIssues.map((i) => i.code)).not.toContain('TOTAL_MISMATCH');
+
+    const highTax = validateInvoiceFields(
+      {
+        invoiceNumber: 'INV-201',
+        invoiceDate: '2026-01-10',
+        supplierName: 'Acme Corp',
+        customerName: 'Beta LLC',
+        subtotal: 50,
+        tax: 60,
+        total: 110,
+        currency: 'USD',
+        lineItems: [],
+      },
+      { now: new Date('2026-06-01T00:00:00Z') }
+    );
+    expect(highTax.validationIssues.map((i) => i.code)).toContain('TAX_EXCEEDS_SUBTOTAL');
   });
 
   it('detects discrepancies between PDF and Excel invoice records', () => {

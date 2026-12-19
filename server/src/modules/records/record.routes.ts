@@ -5,7 +5,7 @@ import { runCrossVerificationForDocument } from '../crossVerify/crossVerify.serv
 import { ProcessingHistoryModel } from '../documents/document.model.js';
 import { generateEmbedding } from '../processing/aiExtractor.service.js';
 import { ExtractedRecordModel } from './record.model.js';
-import { validateInvoiceFields } from './validator.service.js';
+import { findDuplicateInvoiceRecord, validateInvoiceFields } from './validator.service.js';
 
 const updateRecordSchema = z.object({
   invoiceNumber: z.string().nullable().optional(),
@@ -76,7 +76,16 @@ recordsRouter.patch('/:id', async (req, res, next) => {
     // Clear uncertain flags for manually corrected fields
     record.uncertainFields = record.uncertainFields.filter((f: string) => !changedFields.includes(f));
 
-    // Re-run validation
+    // Re-run duplicate detection excluding this record itself
+    const duplicateDoc = await findDuplicateInvoiceRecord({
+      invoiceNumber: record.invoiceNumber,
+      supplierName: record.supplierName,
+      excludeRecordId: record._id,
+    });
+    record.isDuplicate = Boolean(duplicateDoc);
+    record.duplicateOfRecordId = duplicateDoc?._id ?? null;
+
+    // Re-run all validation rules
     const validation = validateInvoiceFields(record, { isDuplicate: record.isDuplicate });
     record.validationIssues = validation.validationIssues;
     record.needsReview = validation.needsReview;

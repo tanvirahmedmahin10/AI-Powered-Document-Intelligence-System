@@ -8,7 +8,7 @@ import {
   ProcessingHistoryModel,
 } from '../documents/document.model.js';
 import { ExtractedRecordModel } from '../records/record.model.js';
-import { validateInvoiceFields } from '../records/validator.service.js';
+import { findDuplicateInvoiceRecord, validateInvoiceFields } from '../records/validator.service.js';
 import {
   extractInvoiceWithAI,
   generateEmbedding,
@@ -149,15 +149,10 @@ export async function processDocumentById(documentId: string): Promise<void> {
     const createdRecordIds: string[] = [];
 
     for (const item of extractedItems) {
-      const duplicateDoc = item.invoice.invoiceNumber
-        ? await ExtractedRecordModel.findOne({
-            documentId: { $ne: doc._id },
-            invoiceNumber: item.invoice.invoiceNumber,
-            ...(item.invoice.supplierName ? { supplierName: item.invoice.supplierName } : {}),
-          })
-            .select('_id')
-            .lean()
-        : null;
+      const duplicateDoc = await findDuplicateInvoiceRecord({
+        invoiceNumber: item.invoice.invoiceNumber,
+        supplierName: item.invoice.supplierName,
+      });
 
       const validation = validateInvoiceFields(item.invoice, {
         isDuplicate: Boolean(duplicateDoc),
