@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.next/
+.env
+.env.local
+server/.env
+client/.env.local
+server/uploads/
+*.log
+.DS_Store

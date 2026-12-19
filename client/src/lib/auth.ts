@@ -1,0 +1,26 @@
+import { betterAuth } from 'better-auth';
+import { mongodbAdapter } from 'better-auth/adapters/mongodb';
+import { MongoClient } from 'mongodb';
+
+const mongoUri =
+  process.env.DATABASE_URL ||
+  process.env.MONGODB_URI ||
+  'mongodb://localhost:27017/doc_intelligence';
+
+const globalForMongo = globalThis as unknown as { __mongoClient?: MongoClient };
+const client = globalForMongo.__mongoClient ?? new MongoClient(mongoUri);
+if (process.env.NODE_ENV !== 'production') {
+  globalForMongo.__mongoClient = client;
+}
+
+const db = client.db();
+
+export const auth = betterAuth({
+  database: mongodbAdapter(db),
+  secret: process.env.BETTER_AUTH_SECRET || 'dev-secret-change-in-production-32chars',
+  baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:3000',
+  emailAndPassword: {
+    enabled: true,
+    minPasswordLength: 6,
+  },
+});
