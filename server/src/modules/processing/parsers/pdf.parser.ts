@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+// Registers the Node fake worker and makes it visible to Vercel's file tracer.
+import 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 
 export interface ParsedChunk {
   chunkIndex: number;
