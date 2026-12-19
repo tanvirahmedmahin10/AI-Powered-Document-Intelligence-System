@@ -17,8 +17,8 @@ export interface ParseResult {
   structuredRows?: Array<{ sheet: string; row: number; data: Record<string, unknown> }>;
 }
 
-export async function parsePdfFile(filePath: string): Promise<ParseResult> {
-  const raw = await fs.readFile(filePath);
+export async function parsePdfFile(input: string | Buffer): Promise<ParseResult> {
+  const raw = typeof input === 'string' ? await fs.readFile(input) : input;
   const data = new Uint8Array(raw);
 
   const loadingTask = pdfjsLib.getDocument({

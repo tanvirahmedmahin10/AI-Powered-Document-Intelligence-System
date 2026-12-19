@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import { Router } from 'express';
 import { NotFoundError, ValidationError } from '../../middleware/errorHandler.js';
 import { createUploadMiddleware } from '../../middleware/upload.js';
@@ -29,8 +30,9 @@ export function createDocumentsRouter(options?: {
 
   // POST /api/documents/upload
   router.post('/upload', upload.array('files'), async (req, res, next) => {
+    const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+    const storeInDatabase = Boolean(process.env.VERCEL);
     try {
-      const files = (req.files as Express.Multer.File[] | undefined) ?? [];
       if (files.length === 0) {
         throw new ValidationError('No files provided under field "files"');
       }
@@ -61,7 +63,9 @@ export function createDocumentsRouter(options?: {
         const doc = await DocumentModel.create({
           originalName: safeName,
           storedFilename: file.filename,
-          storagePath: file.path,
+          ...(storeInDatabase
+            ? { sourceFile: await fs.readFile(file.path) }
+            : { storagePath: file.path }),
           mimeType: file.mimetype,
           fileType,
           sizeBytes: file.size,
@@ -101,6 +105,7 @@ export function createDocumentsRouter(options?: {
         throw new ValidationError('All uploaded files failed validation', { rejected });
       }
 
+      if (storeInDatabase) await Promise.all(files.map((file) => safeUnlink(file.path)));
       res.status(202).json({
         success: true,
         message: 'Documents accepted for background processing',
@@ -108,6 +113,7 @@ export function createDocumentsRouter(options?: {
         rejected,
       });
     } catch (err) {
+      if (storeInDatabase) await Promise.all(files.map((file) => safeUnlink(file.path)));
       next(err);
     }
   });

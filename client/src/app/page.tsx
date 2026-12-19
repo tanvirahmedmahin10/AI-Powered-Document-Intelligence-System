@@ -28,21 +28,29 @@ export default function DashboardPage() {
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const hasPendingDocuments = documents.some(
+    (document) => document.status !== 'completed' && document.status !== 'failed'
+  );
 
   const loadDocs = useCallback(async () => {
     try {
       const data = await fetchDocuments();
       setDocuments(data.documents);
-    } catch {
-      // ignore transient polling error
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Unable to load documents.');
     }
   }, []);
 
   useEffect(() => {
     void loadDocs();
-    const timer = setInterval(() => void loadDocs(), 3000);
-    return () => clearInterval(timer);
   }, [loadDocs]);
+
+  useEffect(() => {
+    const timer = setInterval(() => void loadDocs(), hasPendingDocuments ? 5000 : 30000);
+    return () => clearInterval(timer);
+  }, [hasPendingDocuments, loadDocs]);
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,7 +64,7 @@ export default function DashboardPage() {
         res.rejected.length > 0
           ? ` (${res.rejected.length} rejected: ${res.rejected.map((r) => r.originalName).join(', ')})`
           : '';
-      setMessage(`Uploaded ${res.uploaded.length} document(s) for background processing.${rejectedMsg}`);
+      setMessage(`Uploaded ${res.uploaded.length} document(s).${rejectedMsg}`);
       setSelectedFiles([]);
       await loadDocs();
     } catch (err) {
@@ -159,7 +167,8 @@ export default function DashboardPage() {
           </div>
         </CardHeader>
         <CardContent>
-          {documents.length === 0 ? (
+          {loadError && <p role="alert" className="mb-3 text-sm text-red-600">{loadError}</p>}
+          {documents.length === 0 && loadError ? null : documents.length === 0 ? (
             <p className="py-6 text-center text-sm text-slate-500">
               No documents uploaded yet. Upload invoices above to get started.
             </p>

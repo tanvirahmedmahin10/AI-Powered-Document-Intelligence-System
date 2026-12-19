@@ -60,6 +60,14 @@ npm test       # Runs Vitest + Supertest + mongodb-memory-server suites
 npm run eval   # Runs labeled evaluation dataset and updates docs/EVALUATION_REPORT.md
 ```
 
+## Deploy to Vercel
+
+Use the repository root so Vercel reads `vercel.json` and builds both services. Leave the Express Output Directory override unset so Vercel packages `server/src/app.ts` with its runtime dependencies.
+
+Set `DATABASE_URL` to the hosted MongoDB URI used by both services. Set `BETTER_AUTH_SECRET` and `GEMINI_API_KEY`, and leave `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_APP_URL` unset for the shared deployment URL. If you use a custom domain, set `BETTER_AUTH_URL` and `CORS_ORIGIN` to its HTTPS origin.
+
+Check `/api/health` after deployment. It should return HTTP 200 with `"database": "connected"`. Vercel caps the total multipart request at 4.5 MB, including the form overhead. The app caps each file at 4 MiB on Vercel and keeps new originals in MongoDB so they can be reprocessed across function invocations.
+
 ---
 
 ## Key API Endpoints

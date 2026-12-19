@@ -7,7 +7,15 @@
     },
     "server": {
       "root": "server",
-      "framework": "express"
+      "framework": "express",
+      "entrypoint": "src/app.ts",
+      "installCommand": "npm ci --include=dev",
+      "buildCommand": "npm run type-check",
+      "functions": {
+        "src/app.ts": {
+          "includeFiles": "{eng.traineddata,node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs,node_modules/tesseract.js-core/*.wasm,node_modules/@napi-rs/canvas*/**}"
+        }
+      }
     }
   },
   "rewrites": [

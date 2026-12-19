@@ -2,8 +2,8 @@ import fs from 'node:fs/promises';
 import * as XLSX from 'xlsx';
 import type { ParseResult, ParsedChunk } from './pdf.parser.js';
 
-export async function parseSpreadsheetFile(filePath: string): Promise<ParseResult> {
-  const buffer = await fs.readFile(filePath);
+export async function parseSpreadsheetFile(input: string | Buffer): Promise<ParseResult> {
+  const buffer = typeof input === 'string' ? await fs.readFile(input) : input;
   const workbook = XLSX.read(buffer, { type: 'buffer', raw: true });
 
   if (!workbook.SheetNames || workbook.SheetNames.length === 0) {

@@ -7,7 +7,7 @@
     "test": "vitest run",
     "eval": "tsx eval/runEval.ts",
     "dev": "nodemon --watch src --ext ts,json --exec tsx src/server.ts",
-    "build": "tsc && node -e \"import('node:fs').then(f=>f.writeFileSync('dist/package.json',JSON.stringify({type:'module'})))\"",
+    "build": "tsc",
     "start": "node dist/server.js",
     "type-check": "tsc --noEmit"
   },

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { CrossVerificationModel } from '../src/modules/crossVerify/crossVerify.model.js';
 import {
@@ -175,6 +175,33 @@ describe('End-to-End Backend API', () => {
       .post(`/api/documents/${docId}/reprocess`)
       .set('Cookie', AUTH_COOKIE);
     expect(reprocess.status).toBe(202);
+  });
+
+  it('processes and reprocesses a Vercel upload after its temporary file is removed', async () => {
+    const csv = Buffer.from('invoiceNumber,supplierName,total,currency\nINV-9001,Orion Supply,100,USD\n');
+    vi.stubEnv('VERCEL', '1');
+    try {
+      const vercelApp = createApp({ uploadDir, disableRateLimit: true });
+      const upload = await request(vercelApp)
+        .post('/api/documents/upload')
+        .set('Cookie', AUTH_COOKIE)
+        .attach('files', csv, { filename: 'invoice.csv', contentType: 'text/csv' });
+      expect(upload.status).toBe(202);
+      expect(await fs.readdir(uploadDir)).toEqual([]);
+      const id = upload.body.uploaded[0].documentId;
+
+      const reprocess = await request(vercelApp)
+        .post(`/api/documents/${id}/reprocess`)
+        .set('Cookie', AUTH_COOKIE);
+      expect(reprocess.status).toBe(202);
+
+      const detail = await request(vercelApp).get(`/api/documents/${id}`).set('Cookie', AUTH_COOKIE);
+      expect(detail.body.document.status).toBe('completed');
+      expect(detail.body.document).not.toHaveProperty('sourceFile');
+      expect(detail.body.records).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('enforces supplier-scoped duplicate detection and clears resolved issues on re-validation', async () => {

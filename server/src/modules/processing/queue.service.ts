@@ -55,7 +55,7 @@ async function logHistory(
 }
 
 export async function processDocumentById(documentId: string): Promise<void> {
-  const doc = await DocumentModel.findById(documentId);
+  const doc = await DocumentModel.findById(documentId).select('+sourceFile');
   if (!doc) return;
 
   const pipelineStart = Date.now();
@@ -70,7 +70,14 @@ export async function processDocumentById(documentId: string): Promise<void> {
     });
     await logHistory(documentId, 'parsing', 'started', `Parsing ${doc.fileType.toUpperCase()} file`);
 
-    const parsed = await parseDocumentFile(doc.storagePath, doc.fileType);
+    const input = doc.sourceFile ?? doc.storagePath;
+    if (!input) throw new Error('The original file is unavailable. Upload it again to process it.');
+    const parsed = await parseDocumentFile(input, doc.fileType).catch((err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT' && err.path === doc.storagePath) {
+        throw new Error('The original file is unavailable. Upload it again to process it.');
+      }
+      throw err;
+    });
 
     // Clear previous chunks/records on reprocess
     await Promise.all([

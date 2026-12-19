@@ -6,12 +6,12 @@ import { parseSpreadsheetFile } from './spreadsheet.parser.js';
 export type { ParseResult, ParsedChunk } from './pdf.parser.js';
 
 export async function parseDocumentFile(
-  filePath: string,
+  input: string | Buffer,
   fileType: SupportedFileType
 ): Promise<ParseResult> {
-  if (fileType === 'pdf') return parsePdfFile(filePath);
+  if (fileType === 'pdf') return parsePdfFile(input);
   if (fileType === 'jpg' || fileType === 'png' || fileType === 'tiff') {
-    return parseImageFile(filePath);
+    return parseImageFile(input);
   }
-  return parseSpreadsheetFile(filePath);
+  return parseSpreadsheetFile(input);
 }

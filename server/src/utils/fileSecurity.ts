@@ -112,7 +112,8 @@ export async function computeFileSha256(filePath: string): Promise<string> {
   return crypto.createHash('sha256').update(data).digest('hex');
 }
 
-export async function safeUnlink(filePath: string): Promise<void> {
+export async function safeUnlink(filePath: string | undefined): Promise<void> {
+  if (!filePath) return;
   try {
     await fs.unlink(filePath);
   } catch {

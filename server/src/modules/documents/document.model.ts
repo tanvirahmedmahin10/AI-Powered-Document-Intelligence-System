@@ -13,7 +13,8 @@ export type DocumentStatus =
 export interface IDocument extends MongooseDoc {
   originalName: string;
   storedFilename: string;
-  storagePath: string;
+  storagePath?: string;
+  sourceFile?: Buffer;
   mimeType: string;
   fileType: SupportedFileType;
   sizeBytes: number;
@@ -32,7 +33,8 @@ const documentSchema = new Schema<IDocument>(
   {
     originalName: { type: String, required: true, trim: true },
     storedFilename: { type: String, required: true, unique: true },
-    storagePath: { type: String, required: true },
+    storagePath: String,
+    sourceFile: { type: Buffer, select: false },
     mimeType: { type: String, required: true },
     fileType: {
       type: String,

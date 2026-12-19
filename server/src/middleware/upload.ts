@@ -12,7 +12,9 @@ export function createUploadMiddleware(options?: {
   maxFiles?: number;
 }) {
   const uploadDir = path.resolve(options?.uploadDir ?? env.UPLOAD_DIR);
-  const maxFileSizeBytes = Math.round((options?.maxFileSizeMb ?? env.MAX_FILE_SIZE_MB) * 1024 * 1024);
+  const configuredLimit = options?.maxFileSizeMb ?? env.MAX_FILE_SIZE_MB;
+  const maxFileSizeMb = process.env.VERCEL ? Math.min(configuredLimit, 4) : configuredLimit;
+  const maxFileSizeBytes = Math.round(maxFileSizeMb * 1024 * 1024);
   const maxFiles = options?.maxFiles ?? env.MAX_FILES_PER_BATCH;
 
   fs.mkdirSync(uploadDir, { recursive: true });

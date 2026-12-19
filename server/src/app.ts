@@ -6,7 +6,7 @@ import mongoose from 'mongoose';
 import { connectDB } from './config/db.js';
 import { env } from './config/env.js';
 import { requireAuth } from './middleware/auth.js';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { AppError, errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { crossVerifyRouter } from './modules/crossVerify/crossVerify.routes.js';
 import { createDocumentsRouter } from './modules/documents/document.routes.js';
 import { getQueueMode } from './modules/processing/queue.service.js';
@@ -24,9 +24,11 @@ export interface AppOptions {
 
 export function createApp(options?: AppOptions): Express {
   const app = express();
+  if (process.env.VERCEL) app.set('trust proxy', 1);
 
   app.use(helmet());
   const allowedOrigins = env.CORS_ORIGIN.split(',').map((o) => o.trim());
+  if (process.env.BETTER_AUTH_URL) allowedOrigins.push(process.env.BETTER_AUTH_URL);
   app.use(
     cors({
       origin: (origin, cb) => {
@@ -44,12 +46,13 @@ export function createApp(options?: AppOptions): Express {
   // Ensure MongoDB is connected in serverless environments (e.g., Vercel)
   app.use(async (_req, _res, next) => {
     try {
-      if (mongoose.connection.readyState === 0 && env.NODE_ENV !== 'test') {
+      if (mongoose.connection.readyState !== 1 && env.NODE_ENV !== 'test') {
         await connectDB();
       }
       next();
     } catch (err) {
-      next(err);
+      console.error('MongoDB connection failed', err instanceof Error ? err.name : err);
+      next(new AppError('Database unavailable. Please try again shortly.', 503, 'DB_UNAVAILABLE'));
     }
   });
 

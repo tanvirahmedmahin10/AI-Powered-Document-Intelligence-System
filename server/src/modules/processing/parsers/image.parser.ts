@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { createWorker } from 'tesseract.js';
 import type { ParseResult, ParsedChunk } from './pdf.parser.js';
@@ -19,15 +20,19 @@ async function preprocessImageBuffer(input: Buffer | string, page = 0): Promise<
     .toBuffer();
 }
 
-export async function parseImageFile(filePath: string): Promise<ParseResult> {
-  const metadata = await sharp(filePath).metadata();
+export async function parseImageFile(input: string | Buffer): Promise<ParseResult> {
+  const metadata = await sharp(input).metadata();
   const totalPages = Math.max(1, metadata.pages ?? 1);
   const chunks: ParsedChunk[] = [];
 
-  const worker = await createWorker('eng');
+  const worker = await createWorker('eng', undefined, {
+    langPath: fileURLToPath(new URL('../../../..', import.meta.url)),
+    gzip: false,
+    cacheMethod: 'none',
+  });
   try {
     for (let pageIdx = 0; pageIdx < totalPages; pageIdx += 1) {
-      const processed = await preprocessImageBuffer(filePath, pageIdx);
+      const processed = await preprocessImageBuffer(input, pageIdx);
       const {
         data: { text, confidence },
       } = await worker.recognize(processed);

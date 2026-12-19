@@ -87,10 +87,16 @@ async function handleJson<T>(res: Response): Promise<T> {
     window.location.href = '/login';
     throw new Error('Authentication required');
   }
-  const data = await res.json();
+  const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(data?.error?.message || `Request failed (${res.status})`);
+    const message = data?.error?.message;
+    if (typeof message === 'string') throw new Error(message);
+    if (res.status === 413) throw new Error('Upload too large. Send fewer or smaller files.');
+    if (res.status === 429) throw new Error('Too many requests. Please wait and try again.');
+    if (res.status >= 500) throw new Error(`The API is unavailable (HTTP ${res.status}).`);
+    throw new Error(`Request failed (HTTP ${res.status}).`);
   }
+  if (data === null) throw new Error('The API returned an unexpected response.');
   return data as T;
 }
 
