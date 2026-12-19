@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Eye, RefreshCw, Upload } from 'lucide-react';
+import { Eye, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
+  deleteAllDocuments,
+  deleteDocument,
   fetchDocuments,
   reprocessDocument,
   uploadDocuments,
@@ -73,6 +75,27 @@ export default function DashboardPage() {
     }
   };
 
+  const handleDelete = async (id: string, name: string) => {
+    if (!window.confirm(`Delete "${name}" and all its extracted data?`)) return;
+    try {
+      await deleteDocument(id);
+      await loadDocs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Delete failed');
+    }
+  };
+
+  const handleClearAll = async () => {
+    if (!window.confirm('Delete ALL documents, extracted records, and cross-verifications?')) return;
+    try {
+      await deleteAllDocuments();
+      setMessage('All documents cleared.');
+      await loadDocs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Clear all failed');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -122,10 +145,18 @@ export default function DashboardPage() {
       <Card>
         <CardHeader className="flex-row items-center justify-between">
           <CardTitle>Processing Queue ({documents.length})</CardTitle>
-          <Button variant="outline" size="sm" onClick={() => void loadDocs()}>
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => void loadDocs()}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </Button>
+            {documents.length > 0 && (
+              <Button variant="destructive" size="sm" onClick={() => void handleClearAll()}>
+                <Trash2 className="h-3.5 w-3.5" />
+                Clear All
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           {documents.length === 0 ? (
@@ -186,6 +217,15 @@ export default function DashboardPage() {
                               Retry
                             </Button>
                           )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                            onClick={() => void handleDelete(doc._id, doc.originalName)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </Button>
                         </div>
                       </td>
                     </tr>

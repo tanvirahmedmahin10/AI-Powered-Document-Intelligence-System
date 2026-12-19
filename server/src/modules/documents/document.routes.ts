@@ -205,5 +205,47 @@ export function createDocumentsRouter(options?: {
     }
   });
 
+  // DELETE /api/documents/:id
+  router.delete('/:id', async (req, res, next) => {
+    try {
+      const doc = await DocumentModel.findById(req.params.id);
+      if (!doc) throw new NotFoundError('Document not found');
+
+      await Promise.all([
+        DocumentChunkModel.deleteMany({ documentId: doc._id }),
+        ExtractedRecordModel.deleteMany({ documentId: doc._id }),
+        ProcessingHistoryModel.deleteMany({ documentId: doc._id }),
+        CrossVerificationModel.deleteMany({
+          $or: [{ sourceDocumentId: doc._id }, { targetDocumentId: doc._id }],
+        }),
+        DocumentModel.deleteOne({ _id: doc._id }),
+      ]);
+      await safeUnlink(doc.storagePath);
+
+      res.json({ success: true, deletedId: doc._id.toString() });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // DELETE /api/documents (Clear all documents)
+  router.delete('/', async (_req, res, next) => {
+    try {
+      const docs = await DocumentModel.find({}).select('storagePath').lean();
+      await Promise.all([
+        DocumentChunkModel.deleteMany({}),
+        ExtractedRecordModel.deleteMany({}),
+        ProcessingHistoryModel.deleteMany({}),
+        CrossVerificationModel.deleteMany({}),
+        DocumentModel.deleteMany({}),
+      ]);
+      await Promise.all(docs.map((d) => safeUnlink(d.storagePath)));
+
+      res.json({ success: true, deletedCount: docs.length });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   return router;
 }

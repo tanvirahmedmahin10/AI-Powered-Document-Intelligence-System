@@ -243,6 +243,10 @@ export async function initQueue(): Promise<void> {
       maxRetriesPerRequest: null,
       connectTimeout: 2000,
       lazyConnect: true,
+      retryStrategy: () => null,
+    });
+    redisConn.on('error', () => {
+      // Handled by try/catch fallback below
     });
     await redisConn.connect();
 

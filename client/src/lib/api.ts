@@ -138,6 +138,22 @@ export async function reprocessDocument(id: string) {
   return handleJson<{ success: boolean }>(res);
 }
 
+export async function deleteDocument(id: string) {
+  const res = await fetch(`${API_BASE}/api/documents/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return handleJson<{ success: boolean; deletedId: string }>(res);
+}
+
+export async function deleteAllDocuments() {
+  const res = await fetch(`${API_BASE}/api/documents`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return handleJson<{ success: boolean; deletedCount: number }>(res);
+}
+
 export async function updateRecord(id: string, patch: Partial<ExtractedRecord>) {
   const res = await fetch(`${API_BASE}/api/records/${id}`, {
     method: 'PATCH',

@@ -1,0 +1,3 @@
+invoiceNumber,invoiceDate,supplierName,customerName,subtotal,tax,total,currency
+INV-2026-104,2026-04-16,Globex Corp,Horizon Retail Ltd,300,30,330,USD
+INV-2026-105,2026-04-17,Initech LLC,Horizon Retail Ltd,450,45,495,GBP
